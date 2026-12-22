@@ -1,0 +1,2263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Squirrel Relocation Simulator</title>
+  <style>
+    :root {
+      --panel-bg: rgba(18, 34, 24, 0.86);
+      --panel-border: rgba(255, 250, 232, 0.24);
+      --accent: #f4c44e;
+      --text: #f7f5ec;
+      --muted: #b7c6ba;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body, #game {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #88c0e8;
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    #hud {
+      position: fixed;
+      inset: 0;
+      color: var(--text);
+      pointer-events: none;
+      text-shadow: 0 2px 5px rgba(10, 20, 14, 0.75);
+    }
+
+    .panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    #top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 14px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    #brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+    }
+
+    #stats {
+      display: flex;
+      gap: 8px;
+      font-weight: 800;
+      flex-wrap: wrap;
+    }
+
+    #job {
+      position: absolute;
+      top: 76px;
+      left: 14px;
+      width: min(350px, calc(100vw - 28px));
+      line-height: 1.4;
+    }
+
+    #job-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    #title {
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    #phase-pill {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(244, 196, 78, 0.2);
+      color: var(--accent);
+      border: 1px solid rgba(244, 196, 78, 0.45);
+      white-space: nowrap;
+    }
+
+    #desc {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    #barbg {
+      height: 9px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      margin-top: 9px;
+      overflow: hidden;
+    }
+
+    #bar {
+      height: 100%;
+      background: linear-gradient(90deg, #f4c44e, #78d672);
+      width: 0%;
+      transition: width 0.2s ease-out;
+    }
+
+    #job-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-top: 6px;
+      color: #e8efe8;
+      font-weight: 700;
+    }
+
+    #compass {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+    }
+
+    #compass-arrow {
+      display: inline-block;
+      font-size: 15px;
+      transition: transform 0.06s linear;
+      color: var(--accent);
+    }
+
+    #minimap-wrap {
+      position: fixed;
+      left: 14px;
+      bottom: 14px;
+      z-index: 5;
+      padding: 8px;
+      border-radius: 16px;
+      pointer-events: none;
+    }
+
+    #minimap {
+      display: block;
+      width: 156px;
+      height: 156px;
+      border-radius: 12px;
+      background: rgba(16, 28, 20, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    #minimap-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 5px;
+      text-align: center;
+    }
+
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      background: rgba(244, 196, 78, 0.35);
+      transform: translate(-50%, -50%);
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+
+    #crosshair.hot {
+      transform: translate(-50%, -50%) scale(1.65);
+      border-color: var(--accent);
+      background: rgba(244, 196, 78, 0.75);
+    }
+
+    #prompt {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-weight: 800;
+      font-size: 14px;
+      text-align: center;
+      white-space: nowrap;
+      max-width: 92vw;
+    }
+
+    #toast {
+      position: fixed;
+      top: 22%;
+      left: 50%;
+      transform: translateX(-50%) translateY(6px);
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      font-weight: 800;
+      font-size: 14px;
+      border-color: rgba(244, 196, 78, 0.55);
+      color: #fff6d6;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    #controls-bar {
+      position: fixed;
+      right: 14px;
+      top: 76px;
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .mini-btn {
+      background: var(--panel-bg);
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .mini-btn:hover {
+      border-color: var(--accent);
+    }
+
+    #help {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      font-size: 12px;
+      line-height: 1.55;
+      max-width: 250px;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      background: rgba(13, 27, 19, 0.86);
+      backdrop-filter: blur(6px);
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      overflow: auto;
+    }
+
+    .card {
+      background: #f4efe0;
+      color: #213026;
+      padding: 26px 28px;
+      border-radius: 22px;
+      width: min(580px, 100%);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+      border: 2px solid rgba(33, 48, 38, 0.12);
+    }
+
+    .card h2 {
+      margin: 0 0 8px;
+      color: #18261d;
+    }
+
+    .card p {
+      line-height: 1.55;
+      margin: 10px 0;
+      color: #314237;
+    }
+
+    .primary-btn {
+      background: linear-gradient(180deg, #3c8c59, #296b41);
+      color: #fff;
+      border: 0;
+      border-radius: 12px;
+      padding: 13px 22px;
+      font-weight: 900;
+      font-size: 16px;
+      cursor: pointer;
+      width: 100%;
+      box-shadow: 0 6px 0 #1b4a2c;
+      transition: transform 0.08s ease, filter 0.12s ease;
+    }
+
+    .primary-btn:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .primary-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 #1b4a2c;
+    }
+
+    .shop-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      text-align: left;
+      background: #fffdf7;
+      color: #1d2c22;
+      border: 2px solid #d4ccb6;
+      border-radius: 12px;
+      padding: 11px 14px;
+      margin: 8px 0;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .shop-item:hover:not(:disabled) {
+      border-color: #2e7a49;
+      background: #f2f9f4;
+    }
+
+    .shop-item:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .shop-sub {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #55685b;
+      margin-top: 2px;
+    }
+
+    .shop-price {
+      font-weight: 900;
+      color: #246a3d;
+      white-space: nowrap;
+    }
+
+    .hide {
+      display: none !important;
+    }
+
+    #touch {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      display: none;
+      pointer-events: none;
+    }
+
+    body.touch #touch {
+      display: block;
+    }
+
+    #stick {
+      position: absolute;
+      left: 20px;
+      bottom: 24px;
+      width: 132px;
+      height: 132px;
+      border-radius: 50%;
+      background: rgba(14, 26, 19, 0.45);
+      border: 2px solid rgba(255, 255, 255, 0.55);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #knob {
+      position: absolute;
+      left: 41px;
+      top: 41px;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .tb {
+      position: absolute;
+      right: 20px;
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      pointer-events: auto;
+      touch-action: manipulation;
+      border: 2px solid rgba(255, 255, 255, 0.5);
+      color: #fff;
+      font-weight: 900;
+      font-size: 22px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+
+    #be {
+      bottom: 28px;
+      background: linear-gradient(180deg, #3c8c59, #25613b);
+    }
+
+    #bq {
+      bottom: 116px;
+      background: linear-gradient(180deg, #c77e28, #965913);
+    }
+
+    body.touch #help {
+      display: none;
+    }
+
+    body.touch #minimap-wrap {
+      left: auto;
+      right: 14px;
+      bottom: auto;
+      top: 118px;
+      padding: 6px;
+    }
+
+    body.touch #minimap {
+      width: 112px;
+      height: 112px;
+    }
+
+    body.touch #prompt {
+      bottom: auto;
+      top: 67%;
+      white-space: normal;
+      font-size: 13px;
+    }
+
+    body.touch #desc {
+      display: none;
+    }
+
+    body.touch canvas {
+      touch-action: none;
+    }
+
+    @media (max-width: 720px) {
+      #brand {
+        display: none;
+      }
+      #top {
+        justify-content: flex-end;
+        padding: 10px;
+      }
+      #stats {
+        font-size: 12px;
+        gap: 6px;
+      }
+      #stats .panel {
+        padding: 7px 10px;
+      }
+      #job {
+        top: 62px;
+        left: 10px;
+      }
+      #compass {
+        top: 154px;
+        left: 10px;
+        transform: none;
+      }
+      #controls-bar {
+        top: 62px;
+        right: 10px;
+      }
+      #help {
+        display: none;
+      }
+      #minimap {
+        width: 120px;
+        height: 120px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+
+  <div id="hud">
+    <div id="top">
+      <div id="brand" class="panel">🐿️ SQUIRREL RELOCATION CO.</div>
+      <div id="stats">
+        <div class="panel">💵 $<span id="cash">0</span></div>
+        <div class="panel">🚙 <span id="load">0</span></div>
+        <div class="panel">🥜 <span id="nuts">3</span></div>
+        <div class="panel">⭐ <span id="rep">0</span></div>
+        <div class="panel">🔥 x<span id="streak">1</span></div>
+      </div>
+    </div>
+
+    <div id="job" class="panel">
+      <div id="job-header">
+        <span id="title">Story — Patio Fruit Raid</span>
+        <span id="phase-pill">TRAPS</span>
+      </div>
+      <div id="desc">23 squirrels are eating your patio fruit! Set traps (E), catch them, load the GMC, and drive to Walmart.</div>
+      <div id="barbg"><div id="bar"></div></div>
+      <div id="job-meta">
+        <span id="count">0 / 23 caught</span>
+        <span id="pay-est">Traps: 8</span>
+      </div>
+    </div>
+
+    <div id="compass" class="panel">
+      <span id="compass-arrow">▲</span>
+      <span id="compass-text">Target: --m</span>
+    </div>
+
+    <div id="minimap-wrap" class="panel">
+      <canvas id="minimap" width="156" height="156"></canvas>
+      <div id="minimap-label">Yard &amp; Route Map</div>
+    </div>
+
+    <div id="crosshair"></div>
+
+    <div id="controls-bar">
+      <button class="mini-btn" id="mute-btn" type="button" title="Toggle Sound">🔊 Sound</button>
+      <button class="mini-btn" id="pause-btn" type="button" title="Pause Game">⏸ Pause</button>
+    </div>
+
+    <div id="prompt" class="panel">WASD move · Mouse/Drag look · E set/collect trap or GMC · Q fruit bait</div>
+    <div id="toast" class="panel"></div>
+
+    <div id="help" class="panel">
+      <b>FIELD GUIDE</b><br />
+      <b>WASD</b> — Walk / Drive<br />
+      <b>Mouse / Drag</b> — Look around<br />
+      <b>E</b> — Place/collect trap / GMC<br />
+      <b>Q</b> — Toss fruit bait<br />
+      <b>Shift</b> — Sprint / Turbo<br />
+      <b>Esc</b> — Pause / Shop
+    </div>
+  </div>
+
+  <!-- Pause / Shop Modal -->
+  <div id="shop" class="overlay hide">
+    <div class="card">
+      <h2 id="stitle">🎉 Delivery Accepted!</h2>
+      <p id="sinfo"></p>
+      <div id="items"></div>
+      <button class="primary-btn" id="next" type="button" style="margin-top:12px;background:linear-gradient(180deg,#cf7b26,#9e5612);box-shadow:0 6px 0 #6b3808;">
+        Next Contract ▶
+      </button>
+      <button class="mini-btn" id="resume-btn" type="button" style="width:100%;margin-top:10px;padding:10px;">
+        Resume Shift
+      </button>
+    </div>
+  </div>
+
+  <!-- Touch Controls -->
+  <div id="touch">
+    <div id="stick"><div id="knob"></div></div>
+    <button class="tb" id="bq" type="button" aria-label="Throw Peanut">🥜</button>
+    <button class="tb" id="be" type="button" aria-label="Interact">E</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+    // =========================================================================
+    // 1. DOM & UTILITY HELPERS
+    // =========================================================================
+    const $ = (q) => document.querySelector(q);
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const clamp = THREE.MathUtils.clamp;
+
+    function showToast(msg, ms = 2200) {
+      const el = $('#toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), ms);
+    }
+
+    // =========================================================================
+    // 2. AUDIO ENGINE (WEB AUDIO SYNTHESIS + MUTE TOGGLE)
+    // =========================================================================
+    let audioCtx = null;
+    let muted = false;
+
+    function ensureAudio() {
+      if (muted) return null;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, dur = 0.12, type = 'square', slideTo = 0, vol = 0.055) {
+      try {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        if (slideTo > 0) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
+        }
+        gain.gain.setValueAtTime(vol, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE, LIGHTING & BACKYARD / ROAD / WALMART WORLD
+    // =========================================================================
+    const root = $('#game');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x88c0e8);
+    scene.fog = new THREE.Fog(0x88c0e8, 125, 340);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 560);
+    scene.add(camera);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    root.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xfff8eb, 0x9b8466, 1.85);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff1d4, 2.35);
+    sunLight.position.set(-48, 82, 30);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 280;
+    const dCam = 110;
+    sunLight.shadow.camera.left = -dCam;
+    sunLight.shadow.camera.right = dCam;
+    sunLight.shadow.camera.top = dCam;
+    sunLight.shadow.camera.bottom = -dCam;
+    scene.add(sunLight);
+
+    const matCache = new Map();
+    const getMat = (color, roughness = 0.88, metalness = 0.05) => {
+      const key = `${color}_${roughness}_${metalness}`;
+      if (!matCache.has(key)) {
+        matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness, metalness }));
+      }
+      return matCache.get(key);
+    };
+
+    const gravelMat = getMat(0xc3b49b, 0.96);
+    const brickPatioMat = getMat(0xb86d52, 0.88);
+    const blockTanMat = getMat(0xd9c29c, 0.9);
+    const roofTileMat = getMat(0xb96a43, 0.82);
+    const roadMat = getMat(0x3f4448, 0.88);
+    const concreteMat = getMat(0xd2cab9, 0.9);
+    const woodMat = getMat(0x8e6442, 0.88);
+    const foliageA = getMat(0x37723b, 0.86);
+    const foliageB = getMat(0x508943, 0.86);
+    const whiteMat = getMat(0xf4f1e6, 0.72);
+    const blueMat = getMat(0x2575ad, 0.55);
+    const ironMat = getMat(0x232628, 0.5, 0.45);
+    const glassMat = getMat(0x9fd0e0, 0.18, 0.25);
+
+    function addBox(x, y, z, w, h, d, mat, cast = true, recv = true) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = recv;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    // Solid desert/yard terrain slab (top surface sits cleanly at y = 0)
+    addBox(0, -0.5, 0, 440, 1.0, 440, gravelMat, false, true);
+
+    // Main asphalt road + dashed center line + curbs + sidewalk
+    addBox(0, 0.03, 8, 17, 0.06, 260, roadMat, false, true);
+    for (let z = -112; z < 134; z += 12) {
+      addBox(0, 0.065, z, 0.24, 0.015, 5.2, getMat(0xe9dfb9, 0.8), false, false);
+    }
+    // Main tan block house + driveway + patio on the RIGHT of the house
+    const hx = -34, hz = -28;
+    const houses = [
+      [hx, hz],
+      [35, -48],
+      [-36, -82]
+    ];
+    const patioCenterX = hx + 11.8; // Right of the house
+    const patioCenterZ = hz + 1.0;
+
+    addBox(hx, 3.1, hz, 15, 6.2, 13, blockTanMat);
+    addBox(hx, 6.75, hz, 16.4, 1.2, 14.4, roofTileMat);
+    addBox(hx - 4.2, 1.8, hz - 6.56, 3.8, 3.4, 0.15, glassMat, false, false);
+    addBox(hx + 3.2, 3.2, hz - 6.56, 3.0, 2.1, 0.15, glassMat, false, false);
+    addBox(hx + 0.5, 1.4, hz - 6.55, 1.6, 2.8, 0.16, getMat(0xcbb48e, 0.85));
+    addBox(hx + 0.5, 0.65, hz - 6.62, 0.55, 0.65, 0.08, getMat(0x6b563c, 0.8));
+
+    // Concrete driveway
+    addBox(-17.5, 0.035, -14, 18, 0.07, 11, concreteMat, false, true);
+    addBox(hx + 7.52, 2.2, hz + 2.5, 0.18, 4.4, 7.6, getMat(0x2d2c28, 0.95), false, false);
+    addBox(hx + 6.7, 0.8, hz + 4.3, 1.3, 0.9, 2.4, getMat(0xd5dae0, 0.5));
+    addBox(hx + 6.7, 1.9, hz + 4.3, 1.25, 0.12, 2.1, getMat(0xe5dfd1, 0.8));
+    addBox(hx + 6.8, 0.45, hz + 1.4, 0.9, 0.9, 1.2, getMat(0x292d30, 0.7));
+    addBox(hx + 6.8, 1.15, hz + 1.4, 0.45, 0.55, 0.45, getMat(0x2277cc, 0.25, 0.1));
+
+    // Trash bins & driveway bush
+    addBox(-24.2, 0.9, -18.2, 1.0, 1.7, 1.1, getMat(0x2f5a38, 0.7));
+    addBox(-24.2, 1.8, -18.2, 1.05, 0.16, 1.15, getMat(0x888f8a, 0.7));
+    addBox(-22.8, 0.9, -18.2, 1.0, 1.7, 1.1, getMat(0x1f5bb8, 0.65));
+    const driveBush = new THREE.Mesh(new THREE.SphereGeometry(1.75, 14, 12), foliageA);
+    driveBush.position.set(-20.2, 1.0, -18.2);
+    driveBush.scale.set(1.2, 0.78, 1.0);
+    driveBush.castShadow = true;
+    scene.add(driveBush);
+
+    // Red brick covered patio & fruit garden to the RIGHT of the house
+    addBox(patioCenterX, 0.04, patioCenterZ, 10.2, 0.08, 13.6, brickPatioMat, false, true);
+    addBox(patioCenterX, 4.4, patioCenterZ, 10.4, 0.28, 13.8, getMat(0xd4c09d, 0.88));
+    for (const pz of [patioCenterZ - 5.2, patioCenterZ, patioCenterZ + 5.2]) {
+      addBox(patioCenterX + 4.4, 2.2, pz, 0.34, 4.4, 0.34, getMat(0xcbb38e, 0.88));
+    }
+    addBox(patioCenterX + 4.18, 2.35, patioCenterZ, 0.08, 0.72, 0.16, getMat(0xefeae0, 0.7));
+    addBox(patioCenterX + 4.13, 2.28, patioCenterZ, 0.04, 0.45, 0.04, getMat(0xc93b2b, 0.5));
+    const feederLine = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.1, 6), ironMat);
+    feederLine.position.set(patioCenterX - 1.5, 3.85, patioCenterZ - 3.2);
+    scene.add(feederLine);
+    const feederBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.26, 10), getMat(0xd92f2f, 0.35));
+    feederBase.position.set(patioCenterX - 1.5, 3.22, patioCenterZ - 3.2);
+    scene.add(feederBase);
+
+    // Patio grill, bin, filing cabinet, rack & table
+    addBox(patioCenterX - 1.8, 1.05, patioCenterZ + 3.4, 1.1, 1.0, 1.9, ironMat);
+    addBox(patioCenterX - 1.8, 0.42, patioCenterZ + 3.4, 0.55, 0.75, 0.55, whiteMat);
+    addBox(patioCenterX - 2.2, 0.45, patioCenterZ + 1.2, 0.8, 0.85, 1.1, whiteMat);
+    addBox(patioCenterX - 2.2, 0.85, patioCenterZ - 4.4, 0.9, 1.7, 1.1, getMat(0xa8aca8, 0.65, 0.25));
+    addBox(patioCenterX - 2.2, 1.2, patioCenterZ - 6.0, 0.75, 2.4, 1.5, getMat(0xbcc0c4, 0.4, 0.6));
+
+    addBox(patioCenterX + 0.4, 0.92, patioCenterZ - 0.6, 1.8, 0.1, 2.8, ironMat);
+    for (const lx of [patioCenterX - 0.3, patioCenterX + 1.1]) {
+      for (const lz of [patioCenterZ - 1.5, patioCenterZ + 0.3]) {
+        addBox(lx, 0.46, lz, 0.1, 0.92, 0.1, ironMat);
+      }
+    }
+    const umbrellaPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.1, 8), ironMat);
+    umbrellaPole.position.set(patioCenterX + 0.4, 1.6, patioCenterZ - 0.6);
+    scene.add(umbrellaPole);
+    const umbrellaCanopy = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.75, 10), getMat(0xdfd2b8, 0.85));
+    umbrellaCanopy.position.set(patioCenterX + 0.4, 2.35, patioCenterZ - 0.6);
+    umbrellaCanopy.castShadow = true;
+    scene.add(umbrellaCanopy);
+
+    // Fruit garden planter beds & ripe fruit targets on the patio
+    const fruitTargets = [];
+    const fruitColors = [0xe53935, 0xff9800, 0x8bc34a, 0xab47bc];
+    const gardenBeds = [
+      { x: patioCenterX + 2.6, z: patioCenterZ - 3.6, w: 2.8, d: 3.4 },
+      { x: patioCenterX + 2.6, z: patioCenterZ + 3.4, w: 2.8, d: 3.4 }
+    ];
+    for (let bIdx = 0; bIdx < gardenBeds.length; bIdx++) {
+      const bed = gardenBeds[bIdx];
+      addBox(bed.x, 0.42, bed.z, bed.w, 0.84, bed.d, blockTanMat);
+      addBox(bed.x, 0.85, bed.z, bed.w - 0.3, 0.08, bed.d - 0.3, getMat(0x4e3524, 0.96));
+      const plantBush = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), foliageB);
+      plantBush.position.set(bed.x, 1.25, bed.z);
+      plantBush.scale.set(1.1, 0.65, 1.2);
+      scene.add(plantBush);
+      for (let f = 0; f < 5; f++) {
+        const fruit = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 8, 8),
+          getMat(fruitColors[(bIdx + f) % fruitColors.length], 0.45)
+        );
+        fruit.position.set(bed.x + rnd(-0.85, 0.85), 1.45 + rnd(-0.15, 0.25), bed.z + rnd(-1.1, 1.1));
+        fruit.castShadow = true;
+        scene.add(fruit);
+        fruitTargets.push(fruit);
+      }
+    }
+
+    // Birdbath, chiminea & lantana beside the right-side patio
+    const bathStem = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 1.1, 12), getMat(0x2c68b8, 0.5));
+    bathStem.position.set(patioCenterX + 6.2, 0.55, patioCenterZ - 3.2);
+    scene.add(bathStem);
+    const bathBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.28, 0.25, 14), getMat(0xf2c230, 0.45));
+    bathBowl.position.set(patioCenterX + 6.2, 1.15, patioCenterZ - 3.2);
+    scene.add(bathBowl);
+    const chimBody = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 10), getMat(0xc86442, 0.88));
+    chimBody.position.set(patioCenterX + 6.2, 0.68, patioCenterZ + 1.2);
+    scene.add(chimBody);
+    const chimNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.36, 1.3, 10), getMat(0xc86442, 0.88));
+    chimNeck.position.set(patioCenterX + 6.2, 1.65, patioCenterZ + 1.2);
+    scene.add(chimNeck);
+    const lantana = new THREE.Mesh(new THREE.SphereGeometry(1.7, 12, 10), foliageA);
+    lantana.position.set(patioCenterX + 6.0, 0.85, patioCenterZ + 4.8);
+    lantana.scale.set(1.2, 0.9, 1.0);
+    scene.add(lantana);
+    for (let i = 0; i < 8; i++) {
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), getMat(i % 2 ? 0xe85a2e : 0xf5a623, 0.7));
+      fl.position.set(patioCenterX + 6.0 + rnd(-1.1, 1.1), 1.3 + rnd(-0.3, 0.5), patioCenterZ + 4.8 + rnd(-0.8, 0.8));
+      scene.add(fl);
+    }
+
+    // Walkway & bench
+    addBox(hx + 2.5, 0.035, hz + 10.5, 3.0, 0.07, 9.0, concreteMat, false, true);
+    addBox(hx + 6.2, 0.55, hz + 11.5, 2.2, 0.25, 0.9, getMat(0xdcd5c7, 0.85));
+    addBox(hx + 5.4, 0.28, hz + 11.5, 0.35, 0.55, 0.7, getMat(0xc9c1b2, 0.9));
+    addBox(hx + 7.0, 0.28, hz + 11.5, 0.35, 0.55, 0.7, getMat(0xc9c1b2, 0.9));
+
+    // Perimeter fence
+    const fencePieces = [];
+    for (let x = -49; x <= -16; x += 3) {
+      fencePieces.push(addBox(x, 1.1, -12, 0.22, 2.2, 0.22, ironMat));
+    }
+
+    // Shakeable trees
+    const treeCoords = [
+      [-47, -18], [-22, -18], [-48, -45], [-22, -55],
+      [22, -22], [48, -28], [22, -70], [50, -78],
+      [-50, -100], [30, -105]
+    ];
+    const treeGroups = [];
+
+    for (let idx = 0; idx < treeCoords.length; idx++) {
+      const [tx, tz] = treeCoords[idx];
+      const tg = new THREE.Group();
+      tg.position.set(tx, 0, tz);
+      const isPalm = idx === 2 || idx === 3;
+
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(isPalm ? 0.28 : 0.32, isPalm ? 0.42 : 0.52, isPalm ? 6.2 : 4.2, 8),
+        woodMat
+      );
+      trunk.position.y = isPalm ? 3.1 : 2.1;
+      trunk.castShadow = true;
+      tg.add(trunk);
+
+      if (isPalm) {
+        for (let f = 0; f < 6; f++) {
+          const ang = (f / 6) * Math.PI * 2;
+          const frond = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 3.0), foliageB);
+          frond.position.set(Math.sin(ang) * 1.2, 6.2, Math.cos(ang) * 1.2);
+          frond.rotation.y = ang;
+          frond.rotation.x = 0.28;
+          frond.castShadow = true;
+          tg.add(frond);
+        }
+      } else {
+        for (let i = 0; i < 3; i++) {
+          const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(2.1, 1), i === 1 ? foliageB : foliageA);
+          crown.position.set((i - 1) * 0.85, 4.5 + i * 0.55, 0);
+          crown.castShadow = true;
+          tg.add(crown);
+        }
+      }
+
+      scene.add(tg);
+      treeGroups.push({ coords: [tx, tz], group: tg, shake: 0 });
+    }
+
+    // Walmart Drop-Off Zone (South)
+    const walmartZ = 105;
+    const dropBayX = -35;
+    const dropBayZ = walmartZ + 3;
+
+    addBox(0, 0.035, walmartZ, 104, 0.07, 78, getMat(0xb9b8aa, 0.9), false, true);
+    addBox(0, 8, walmartZ + 30, 74, 16, 36, whiteMat);
+    addBox(0, 15.8, walmartZ + 11, 75, 1.5, 2, blueMat);
+    addBox(0, 5, walmartZ + 11, 18, 10, 0.25, glassMat, false, false);
+
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 800;
+    signCanvas.height = 150;
+    const sctx = signCanvas.getContext('2d');
+    sctx.fillStyle = '#ffffff';
+    sctx.fillRect(0, 0, 800, 150);
+    sctx.fillStyle = '#1769aa';
+    sctx.font = 'bold 98px Arial, sans-serif';
+    sctx.fillText('Walmart', 22, 112);
+    sctx.fillStyle = '#f5bd28';
+    sctx.fillText('✣', 650, 112);
+
+    const signMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(23, 4.3),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(signCanvas) })
+    );
+    signMesh.position.set(0, 18, walmartZ + 9.4);
+    scene.add(signMesh);
+
+    addBox(dropBayX, 0.06, dropBayZ, 24, 0.12, 18, getMat(0x839696, 0.85), false, true);
+    for (let sx = -45; sx <= -25; sx += 5) {
+      addBox(sx, 0.13, dropBayZ, 0.22, 0.02, 15, getMat(0xf5d978, 0.7), false, false);
+    }
+
+    const dropRing = new THREE.Mesh(
+      new THREE.RingGeometry(5.3, 6.4, 48),
+      new THREE.MeshBasicMaterial({ color: 0xffd34e, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    );
+    dropRing.rotation.x = -Math.PI / 2;
+    dropRing.position.set(dropBayX, 0.15, dropBayZ);
+    scene.add(dropRing);
+
+    const dropMarker = new THREE.Mesh(
+      new THREE.ConeGeometry(1.25, 3.1, 14),
+      new THREE.MeshBasicMaterial({ color: 0xffd34e })
+    );
+    dropMarker.position.set(dropBayX, 3.2, dropBayZ);
+    scene.add(dropMarker);
+
+    // Speed bumps & traffic cones
+    const bumpZList = [18, 62];
+    for (const bz of bumpZList) {
+      addBox(0, 0.18, bz, 124, 0.3, 1.6, getMat(0xf2c230, 0.75));
+      for (let bx = -60; bx <= 60; bx += 8) {
+        addBox(bx, 0.35, bz, 3.1, 0.06, 1.64, getMat(0x222527, 0.8));
+      }
+    }
+
+    const cones = [];
+    for (let i = 0; i < 14; i++) {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.6, 10), getMat(0xff6a1a, 0.65));
+      c.position.set(rnd(-52, -14), 0.8, rnd(10, 86));
+      c.castShadow = true;
+      c.userData.v = null;
+      scene.add(c);
+      cones.push(c);
+    }
+
+    // Silver GMC SUV
+    const van = new THREE.Group();
+    scene.add(van);
+
+    function addVanPart(parent, x, y, z, w, h, d, mat) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    }
+
+    const gmcSilver = getMat(0xb6b9b4, 0.36, 0.55);
+    const chromeMat = getMat(0xdde2e6, 0.22, 0.85);
+    const tintedGlass = getMat(0x2c363e, 0.18, 0.45);
+    const vanBody = new THREE.Group();
+    van.add(vanBody);
+
+    addVanPart(vanBody, 0, 1.38, 0, 4.15, 1.35, 7.6, gmcSilver);
+    addVanPart(vanBody, 0, 2.52, -0.55, 3.9, 1.18, 5.4, gmcSilver);
+    addVanPart(vanBody, 0, 2.52, 2.18, 3.55, 0.96, 0.12, tintedGlass);
+    addVanPart(vanBody, 0, 2.52, -0.55, 3.94, 0.82, 4.6, tintedGlass);
+    addVanPart(vanBody, -1.5, 3.18, -0.7, 0.16, 0.14, 4.6, ironMat);
+    addVanPart(vanBody, 1.5, 3.18, -0.7, 0.16, 0.14, 4.6, ironMat);
+    addVanPart(vanBody, -2.1, 0.72, 0, 0.32, 0.12, 4.4, ironMat);
+    addVanPart(vanBody, 2.1, 0.72, 0, 0.32, 0.12, 4.4, ironMat);
+    addVanPart(vanBody, 0, 0.92, 3.88, 4.22, 0.58, 0.28, chromeMat);
+    addVanPart(vanBody, 0, 1.55, 3.84, 2.35, 0.78, 0.14, chromeMat);
+    addVanPart(vanBody, 0, 1.55, 3.92, 2.08, 0.56, 0.08, ironMat);
+    addVanPart(vanBody, 0, 1.55, 3.98, 0.85, 0.24, 0.06, getMat(0xc42026, 0.4));
+    addVanPart(vanBody, -1.48, 1.55, 3.84, 0.65, 0.42, 0.12, getMat(0xfff4c2, 0.25));
+    addVanPart(vanBody, 1.48, 1.55, 3.84, 0.65, 0.42, 0.12, getMat(0xfff4c2, 0.25));
+
+    const frontWheelPivots = [];
+    const wheelGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.42, 16);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.44, 10);
+    rimGeo.rotateZ(Math.PI / 2);
+    const tireMat = getMat(0x23292c, 0.85);
+
+    for (const wx of [-1.85, 1.85]) {
+      for (const wz of [-2.35, 2.35]) {
+        const wGroup = new THREE.Group();
+        const tire = new THREE.Mesh(wheelGeo, tireMat);
+        tire.castShadow = true;
+        const rim = new THREE.Mesh(rimGeo, chromeMat);
+        wGroup.add(tire, rim);
+
+        if (wz > 0) {
+          const pivot = new THREE.Group();
+          pivot.position.set(wx, 0.68, wz);
+          pivot.add(wGroup);
+          van.add(pivot);
+          frontWheelPivots.push(pivot);
+        } else {
+          wGroup.position.set(wx, 0.68, wz);
+          van.add(wGroup);
+        }
+      }
+    }
+
+    // First-Person Trap / Bait Indicator Model (replaces net)
+    const netGroup = new THREE.Group();
+    const trapBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.42), ironMat);
+    trapBase.position.y = 0.25;
+    const trapArchA = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.018, 8, 16, Math.PI), chromeMat);
+    trapArchA.position.set(0, 0.27, -0.06);
+    const trapArchB = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.018, 8, 16, Math.PI), chromeMat);
+    trapArchB.position.set(0, 0.27, 0.06);
+    const trapFruit = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), getMat(0xe53935, 0.4));
+    trapFruit.position.set(0, 0.3, 0);
+    netGroup.add(trapBase, trapArchA, trapArchB, trapFruit);
+    camera.add(netGroup);
+
+    // Live traps placed in the world
+    const traps = [];
+    function createTrapMesh(x, z, sprung) {
+      const tg = new THREE.Group();
+      tg.position.set(x, 0.04, z);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 1.3), ironMat);
+      base.position.y = 0.06;
+      base.castShadow = true;
+      tg.add(base);
+
+      const arch1 = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.045, 8, 18, Math.PI), chromeMat);
+      arch1.position.set(0, 0.12, -0.22);
+      arch1.rotation.x = sprung ? Math.PI * 0.45 : -Math.PI * 0.22;
+
+      const arch2 = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.045, 8, 18, Math.PI), chromeMat);
+      arch2.position.set(0, 0.12, 0.22);
+      arch2.rotation.x = sprung ? -Math.PI * 0.45 : Math.PI * 0.22;
+
+      const bait = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), getMat(sprung ? 0x78d672 : 0xe53935, 0.45));
+      bait.position.y = 0.2;
+      tg.add(arch1, arch2, bait);
+      scene.add(tg);
+      return { group: tg, arch1, arch2, bait, x, z, sprung, caughtSquirrel: null };
+    }
+
+    function clearTraps() {
+      for (const t of traps) scene.remove(t.group);
+      traps.length = 0;
+    }
+
+    // =========================================================================
+    // 4. SQUIRREL CHARACTERS
+    // =========================================================================
+    const SQUIRREL_TYPES = {
+      normal: { size: 1.0, speed: 7.2, hp: 1, fur: 0xa96537, name: 'Squirrel' },
+      zoomer: { size: 0.82, speed: 11.4, hp: 1, fur: 0x8f8f96, name: 'Zoomer' },
+      chonk:  { size: 1.55, speed: 5.2, hp: 2, fur: 0x6b3f24, name: 'Chonk' },
+      boss:   { size: 2.25, speed: 9.2, hp: 4, fur: 0x3b2a42, name: 'BIG NUTTY' }
+    };
+
+    const GEO = {
+      body: new THREE.SphereGeometry(0.48, 12, 10),
+      head: new THREE.SphereGeometry(0.34, 12, 10),
+      belly: new THREE.SphereGeometry(0.27, 10, 8),
+      tail: new THREE.TorusGeometry(0.44, 0.16, 8, 16, Math.PI * 1.7),
+      ear: new THREE.ConeGeometry(0.12, 0.3, 8),
+      eye: new THREE.SphereGeometry(0.048, 8, 8)
+    };
+
+    const creamMat = getMat(0xe6c29b, 0.85);
+    const blackMat = getMat(0x171b1b, 0.4);
+    const squirrels = [];
+    const activeNuts = [];
+
+    function createSquirrel(x, z, type) {
+      const spec = SQUIRREL_TYPES[type];
+      const g = new THREE.Group();
+      const furMat = getMat(spec.fur, 0.85);
+
+      function addPart(geo, mat, px, py, pz, sx = 1, sy = 1, sz = 1) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(px, py, pz);
+        m.scale.set(sx, sy, sz);
+        m.castShadow = true;
+        g.add(m);
+        return m;
+      }
+
+      addPart(GEO.body, furMat, 0, 0.65, 0, 0.78, 1.1, 0.75);
+      addPart(GEO.head, furMat, 0, 1.25, 0.12);
+      addPart(GEO.belly, creamMat, 0, 0.65, 0.31, 0.8, 1.0, 0.4);
+      const tail = addPart(GEO.tail, furMat, 0, 0.9, -0.5);
+
+      for (const ex of [-0.16, 0.16]) {
+        addPart(GEO.ear, furMat, ex, 1.55, 0.1);
+        addPart(GEO.eye, blackMat, ex * 0.7, 1.28, 0.45);
+      }
+
+      g.scale.set(spec.size, spec.size, spec.size);
+      g.position.set(x, 0, z);
+      g.userData = {
+        type,
+        hp: spec.hp,
+        captured: false,
+        phase: rnd(0, Math.PI * 2),
+        dir: rnd(0, Math.PI * 2),
+        think: 0,
+        safe: 0,
+        tree: null,
+        up: 0,
+        cool: 0,
+        stun: 0,
+        tail
+      };
+
+      scene.add(g);
+      squirrels.push(g);
+      return g;
+    }
+
+    // =========================================================================
+    // 5. GAME STATE, STORY MODE (23 SQUIRRELS), EXTRA MODE & SHOP UPGRADES
+    // =========================================================================
+    const STORY_SQUIRREL_COUNT = 23;
+    const EXTRA_CONTRACTS = [
+      ['Extra Mode: Orchard Swarm', 18, 650],
+      ['Extra Mode: Walmart Lot', 26, 980],
+      ['Extra Mode: Mega Raid', 36, 1500]
+    ];
+
+    const SHOP_ITEMS = [
+      { id: 'net', label: 'Extra Traps (+4)', desc: 'Carry 4 more live traps to cover the patio & yard.', cost: 60 },
+      { id: 'shoes', label: 'Turbo Sneakers', desc: 'Faster sprint speed on foot.', cost: 90 },
+      { id: 'lids', label: 'Cargo Locks & Shocks', desc: 'Far fewer squirrels bail out over bumps.', cost: 120 },
+      { id: 'nuts', label: 'Fruit Bait Pouch (+5)', desc: 'Refill 5 fruit baits for luring targets.', cost: 25 }
+    ];
+
+    let storyMode = true;
+    let contractIdx = 0;
+    let trapSupply = 8;
+    let captured = 0;
+    let vanLoad = 0;
+    let cash = 0;
+    let rep = 0;
+    let streak = 1;
+    let nuts = 5;
+    let lostCount = 0;
+    let phase = 'capture';
+    let paused = false;
+    let vanSpeed = 0;
+    let wheelAngle = 0;
+    let swingTimer = 0;
+    let shakeTimer = 0;
+    let pointerLocked = false;
+
+    const keys = Object.create(null);
+    const joy = { x: 0, y: 0 };
+    const owned = { net: false, shoes: false, lids: false };
+    const player = { x: patioCenterX - 2.5, z: patioCenterZ + 2.0, yaw: 0.4, pitch: -0.05, driving: false };
+
+    function getTargetCount() {
+      return storyMode ? STORY_SQUIRREL_COUNT : EXTRA_CONTRACTS[contractIdx][1];
+    }
+
+    function getContractTitle() {
+      if (storyMode) return 'Story — Patio Fruit Raid';
+      return EXTRA_CONTRACTS[contractIdx][0];
+    }
+
+    function getBasePay() {
+      return storyMode ? 850 : EXTRA_CONTRACTS[contractIdx][2];
+    }
+
+    function resolveHouseCollisions(pos, radius) {
+      for (const [hx0, hz0] of houses) {
+        const dx = pos.x - hx0;
+        const dz = pos.z - hz0;
+        const ox = 7.5 + radius - Math.abs(dx);
+        const oz = 6.5 + radius - Math.abs(dz);
+        if (ox > 0 && oz > 0) {
+          if (ox < oz) pos.x += (dx >= 0 ? 1 : -1) * ox;
+          else pos.z += (dz >= 0 ? 1 : -1) * oz;
+        }
+      }
+    }
+
+    function spawnContract() {
+      for (const s of squirrels) scene.remove(s);
+      squirrels.length = 0;
+      clearTraps();
+
+      const total = getTargetCount();
+      for (let i = 0; i < total; i++) {
+        let type = 'normal';
+        if (i % 4 === 1) type = 'zoomer';
+        if (i % 5 === 2) type = 'chonk';
+        if (!storyMode && contractIdx >= 1 && i === 0) type = 'boss';
+
+        const p = { x: 0, z: 0 };
+        if (storyMode && i < 12) {
+          // Many squirrels raid right around the patio fruit beds
+          p.x = patioCenterX + rnd(-3.5, 4.5);
+          p.z = patioCenterZ + rnd(-5.2, 5.2);
+        } else {
+          let guard = 0;
+          do {
+            p.x = rnd(-55, -10);
+            p.z = rnd(-75, -14);
+            guard++;
+          } while (guard < 30 && houses.some(([hx0, hz0]) => Math.abs(p.x - hx0) < 9.5 && Math.abs(p.z - hz0) < 8.5));
+        }
+
+        createSquirrel(p.x, p.z, type);
+      }
+    }
+
+    function resetVanAndFence() {
+      van.position.set(-16, 0, -14);
+      van.rotation.set(0, Math.PI / 2, 0);
+      vanSpeed = 0;
+      wheelAngle = 0;
+
+      for (let i = 0; i < fencePieces.length; i++) {
+        const f = fencePieces[i];
+        f.position.set(-49 + i * 3, 1.1, -12);
+        f.rotation.set(0, 0, 0);
+        f.userData.v = null;
+      }
+    }
+
+    function clearNuts() {
+      for (const item of activeNuts) scene.remove(item.mesh);
+      activeNuts.length = 0;
+    }
+
+    const looseCount = () => squirrels.filter((s) => !s.userData.captured).length;
+    const distToVan = () => Math.hypot(player.x - van.position.x, player.z - van.position.z);
+    const nearVan = () => distToVan() < 7.2;
+    const distToBay = () => Math.hypot(van.position.x - dropBayX, van.position.z - dropBayZ);
+    const inDropBay = () => distToBay() < 11.5;
+
+    function findNearbyTrap() {
+      return traps.find((t) => Math.hypot(t.x - player.x, t.z - player.z) < 2.9);
+    }
+
+    function findShakeableTree() {
+      return treeCoords.find(
+        (t) =>
+          Math.hypot(t[0] - player.x, t[1] - player.z) < 5.2 &&
+          squirrels.some((s) => !s.userData.captured && s.userData.tree === t)
+      );
+    }
+
+    function updateHud() {
+      const targetNum = getTargetCount();
+      const basePay = getBasePay();
+      $('#cash').textContent = cash;
+      $('#load').textContent = vanLoad;
+      $('#nuts').textContent = nuts;
+      $('#rep').textContent = rep;
+      $('#streak').textContent = streak;
+
+      $('#title').textContent = getContractTitle();
+      $('#phase-pill').textContent = phase.toUpperCase();
+
+      const descMap = {
+        capture: storyMode
+          ? `23 squirrels are eating your patio fruit! Set traps with E, pick up caught ones, and clear all ${targetNum}.`
+          : `Extra Mode: Trap all ${targetNum} squirrels, load the GMC, and drive to Walmart.`,
+        load: 'Head to your silver GMC SUV in the driveway.',
+        drive: 'Drive to the Walmart drop-off zone. Ease up on speed bumps!',
+        complete: storyMode
+          ? 'Story complete! Next up is Extra Mode—check upgrades first!'
+          : 'Extra run complete! Check upgrades before your next run.'
+      };
+      $('#desc').textContent = descMap[phase];
+
+      const pct = phase === 'capture' ? (captured / targetNum) * 100 : 100;
+      $('#bar').style.width = `${clamp(pct, 0, 100)}%`;
+
+      if (phase === 'capture') {
+        $('#count').textContent = `${captured} / ${targetNum} trapped`;
+      } else if (phase === 'load') {
+        $('#count').textContent = `${vanLoad} ready to load`;
+      } else if (phase === 'drive') {
+        $('#count').textContent = `Walmart: ${Math.round(distToBay())}m · ${vanLoad} in GMC`;
+      } else {
+        $('#count').textContent = 'Delivered!';
+      }
+
+      const estPay = Math.round(basePay * (1 + (streak - 1) * 0.15));
+      $('#pay-est').textContent = `Traps: ${trapSupply} · $${estPay}`;
+    }
+
+    // =========================================================================
+    // 6. ACTIONS: TRAPS, BAIT, GMC, DELIVERY & SHOP
+    // =========================================================================
+    function enterVan() {
+      if (captured > vanLoad) {
+        const added = captured - vanLoad;
+        vanLoad = captured;
+        showToast(`Loaded ${added} squirrel${added > 1 ? 's' : ''} into the GMC!`);
+      }
+      if (phase === 'load') phase = 'drive';
+      player.driving = true;
+      vanSpeed = 0;
+      document.exitPointerLock?.();
+      playTone(165, 0.28, 'sawtooth', 330, 0.05);
+      updateHud();
+    }
+
+    function exitVan() {
+      player.driving = false;
+      vanSpeed = 0;
+      wheelAngle = 0;
+      const h = van.rotation.y;
+      player.x = van.position.x + Math.cos(h) * 4.1;
+      player.z = van.position.z - Math.sin(h) * 4.1;
+      resolveHouseCollisions(player, 0.8);
+      player.x = clamp(player.x, -58, 58);
+      player.z = clamp(player.z, -112, 115);
+      player.yaw = Math.atan2(player.x - van.position.x, player.z - van.position.z);
+      player.pitch = -0.05;
+      updateHud();
+    }
+
+    function springTrapOnSquirrel(trap, s) {
+      const u = s.userData;
+      trap.sprung = true;
+      trap.caughtSquirrel = s;
+      trap.arch1.rotation.x = Math.PI * 0.45;
+      trap.arch2.rotation.x = -Math.PI * 0.45;
+      trap.bait.material = getMat(0x78d672, 0.45);
+      u.trapped = true;
+      s.position.set(trap.x, 0.05, trap.z);
+      playTone(520, 0.14, 'square', 920, 0.055);
+      showToast(`SNAP! Caught a ${SQUIRREL_TYPES[u.type].name} in a trap! Press E to collect.`);
+    }
+
+    function collectTrap(trap) {
+      const idx = traps.indexOf(trap);
+      if (idx !== -1) traps.splice(idx, 1);
+      scene.remove(trap.group);
+      trapSupply += 1;
+
+      if (trap.caughtSquirrel && !trap.caughtSquirrel.userData.captured) {
+        const s = trap.caughtSquirrel;
+        const u = s.userData;
+        u.captured = true;
+        u.trapped = false;
+        s.visible = false;
+        captured += 1;
+        playTone(880, 0.14, 'square', 1620, 0.055);
+        showToast(`Collected trapped ${SQUIRREL_TYPES[u.type].name}! (${captured}/${getTargetCount()})`);
+
+        if (captured >= getTargetCount() && phase === 'capture') {
+          phase = 'load';
+          showToast('All squirrels trapped! Head to the GMC in the driveway.');
+        } else if (phase !== 'capture') {
+          showToast('Recovered squirrel! Hop back in the GMC.');
+        }
+      } else {
+        showToast(`Picked up trap (${trapSupply} available)`);
+      }
+      updateHud();
+    }
+
+    function placeTrap() {
+      if (trapSupply <= 0) {
+        showToast('No traps left! Pick up an empty trap with E.');
+        return;
+      }
+      trapSupply -= 1;
+      const tx = clamp(player.x - Math.sin(player.yaw) * 2.2, -57, 57);
+      const tz = clamp(player.z - Math.cos(player.yaw) * 2.2, -110, 114);
+      traps.push(createTrapMesh(tx, tz, false));
+      swingTimer = 0.25;
+      playTone(420, 0.1, 'triangle', 620, 0.045);
+      showToast(`Set a trap! (${trapSupply} left)`);
+      updateHud();
+    }
+
+    function interact() {
+      if (paused || phase === 'complete') return;
+
+      if (player.driving) {
+        if (phase === 'drive' && inDropBay()) {
+          deliverContract();
+        } else {
+          exitVan();
+        }
+        return;
+      }
+
+      const nearbyTrap = findNearbyTrap();
+      if (nearbyTrap) {
+        collectTrap(nearbyTrap);
+        return;
+      }
+
+      const tree = findShakeableTree();
+      if (tree) {
+        const tgObj = treeGroups.find((item) => item.coords === tree);
+        if (tgObj) tgObj.shake = 0.45;
+        shakeTimer = 0.25;
+        playTone(95, 0.26, 'sawtooth', 55, 0.06);
+        let knocked = 0;
+        for (const q of squirrels) {
+          if (!q.userData.captured && q.userData.tree === tree) {
+            q.userData.tree = null;
+            q.userData.cool = 8;
+            q.userData.stun = 1.6;
+            knocked += 1;
+          }
+        }
+        showToast(knocked > 0 ? `Shook ${knocked} squirrel${knocked > 1 ? 's' : ''} loose!` : 'Shook the tree!');
+        return;
+      }
+
+      if (nearVan() && (phase === 'load' || phase === 'drive')) {
+        enterVan();
+        return;
+      }
+
+      placeTrap();
+    }
+
+    function throwPeanut() {
+      if (paused || player.driving || phase === 'complete') return;
+      if (nuts <= 0) {
+        showToast('Out of fruit bait! Buy more between runs.');
+        return;
+      }
+      nuts -= 1;
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), getMat(0xe53935, 0.45));
+      mesh.position.set(
+        clamp(player.x - Math.sin(player.yaw) * 4.5, -58, 58),
+        0.3,
+        clamp(player.z - Math.cos(player.yaw) * 4.5, -112, 114)
+      );
+      mesh.castShadow = true;
+      resolveHouseCollisions(mesh.position, 0.3);
+      scene.add(mesh);
+      activeNuts.push({ mesh, life: 8 });
+      playTone(540, 0.1, 'triangle', 760, 0.045);
+      showToast('Tossed juicy fruit bait!');
+      updateHud();
+    }
+
+    function deliverContract() {
+      const needed = getTargetCount();
+      const basePay = getBasePay();
+      const delivered = vanLoad;
+      const ratio = needed > 0 ? clamp(delivered / needed, 0, 1) : 1;
+      const streakMult = 1 + (streak - 1) * 0.15;
+      const earned = Math.round(basePay * ratio * streakMult);
+      const cleanBonus = lostCount === 0 ? Math.round(basePay * 0.25) : 0;
+
+      cash += earned + cleanBonus;
+      rep += 1;
+      streak = lostCount === 0 ? Math.min(streak + 1, 5) : 1;
+      phase = 'complete';
+      vanSpeed = 0;
+      player.driving = false;
+
+      playTone(520, 0.38, 'triangle', 1040, 0.07);
+      updateHud();
+
+      const summary =
+        `Delivered ${delivered}/${needed} trapped squirrels (x${streakMult.toFixed(2)} streak) for $${earned}` +
+        (cleanBonus ? ` + $${cleanBonus} zero-escape bonus!` : '.') +
+        (storyMode ? ' Story mode finished — Extra Mode is ready next!' : '');
+      openShopModal(storyMode ? '🎉 Story Complete!' : '🎉 Delivery Accepted!', summary, true);
+    }
+
+    function openShopModal(heading, infoText, showNext) {
+      document.exitPointerLock?.();
+      Object.keys(keys).forEach((k) => delete keys[k]);
+      $('#stitle').textContent = heading;
+      $('#sinfo').textContent = infoText;
+      $('#next').textContent = storyMode ? 'Start Extra Mode ▶' : 'Next Extra Run ▶';
+      $('#next').classList.toggle('hide', !showNext);
+      $('#resume-btn').classList.toggle('hide', showNext);
+      $('#shop').classList.remove('hide');
+      renderShopItems();
+    }
+
+    function renderShopItems() {
+      const container = $('#items');
+      container.innerHTML = '';
+
+      for (const item of SHOP_ITEMS) {
+        const isOwned = item.id !== 'nuts' && item.id !== 'net' && !!owned[item.id];
+        const canAfford = !isOwned && cash >= item.cost;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'shop-item';
+        btn.disabled = !canAfford;
+
+        btn.innerHTML = `
+          <span>
+            <span>${isOwned ? '✔ ' : ''}${item.label}</span>
+            <span class="shop-sub">${item.desc}</span>
+          </span>
+          <span class="shop-price">${isOwned ? 'OWNED' : `$${item.cost}`}</span>
+        `;
+
+        btn.addEventListener('click', () => {
+          if (btn.disabled) return;
+          cash -= item.cost;
+          if (item.id === 'nuts') {
+            nuts += 5;
+          } else if (item.id === 'net') {
+            trapSupply += 4;
+          } else {
+            owned[item.id] = true;
+          }
+          playTone(660, 0.16, 'triangle', 990, 0.06);
+          updateHud();
+          renderShopItems();
+        });
+
+        container.appendChild(btn);
+      }
+
+      const wallet = document.createElement('p');
+      wallet.style.fontWeight = '800';
+      wallet.style.marginTop = '10px';
+      wallet.textContent = `Current Cash: $${cash}`;
+      container.appendChild(wallet);
+    }
+
+    function startNextContract() {
+      $('#shop').classList.add('hide');
+      if (storyMode) {
+        storyMode = false;
+        contractIdx = 0;
+      } else {
+        contractIdx = Math.min(contractIdx + 1, EXTRA_CONTRACTS.length - 1);
+      }
+      captured = 0;
+      vanLoad = 0;
+      lostCount = 0;
+      trapSupply = Math.max(trapSupply, 8);
+      phase = 'capture';
+      nuts = Math.max(nuts, 5);
+      clearNuts();
+      spawnContract();
+      resetVanAndFence();
+      Object.assign(player, { x: patioCenterX - 2.5, z: patioCenterZ + 2.0, yaw: 0.4, pitch: -0.05, driving: false });
+      updateHud();
+      showToast(
+        contractIdx === 1 && !storyMode
+          ? '⚠️ BIG NUTTY has been spotted in Extra Mode!'
+          : `Started ${getContractTitle()}!`
+      );
+    }
+
+    // =========================================================================
+    // 7. SQUIRREL AI, GMC PHYSICS & PLAYER MOVEMENT
+    // =========================================================================
+    function spillSquirrels() {
+      if (vanLoad <= 1) return;
+      const spillRate = owned.lids ? 0.08 : 0.22;
+      const count = Math.min(vanLoad - 1, Math.max(1, Math.ceil(vanLoad * spillRate)));
+      const escapees = squirrels.filter((s) => s.userData.captured).slice(-count);
+      if (escapees.length === 0) return;
+
+      const h = van.rotation.y;
+      for (const s of escapees) {
+        const u = s.userData;
+        u.captured = false;
+        u.trapped = false;
+        u.hp = Math.max(1, u.hp);
+        u.safe = 1.0;
+        u.tree = null;
+        u.stun = 1.1;
+        s.visible = true;
+        s.position.set(
+          clamp(van.position.x - Math.sin(h) * 6 + rnd(-4, 4), -58, 58),
+          0.4,
+          clamp(van.position.z - Math.cos(h) * 6 + rnd(-4, 4), -110, 114)
+        );
+      }
+
+      captured -= escapees.length;
+      vanLoad -= escapees.length;
+      lostCount += escapees.length;
+      playTone(1240, 0.45, 'sawtooth', 210, 0.065);
+      showToast(`🐿️ ${escapees.length} BAILED OUT! Slow down on speed bumps.`);
+      updateHud();
+    }
+
+    function updateSquirrel(s, dt, elapsed) {
+      const u = s.userData;
+      const spec = SQUIRREL_TYPES[u.type];
+      const pos = s.position;
+
+      if (u.trapped) {
+        pos.y = 0.05;
+        return;
+      }
+
+      u.safe = Math.max(0, u.safe - dt);
+      u.cool = Math.max(0, u.cool - dt);
+
+      if (u.tail) {
+        u.tail.rotation.x = Math.sin(elapsed * 8 + u.phase) * 0.22;
+      }
+
+      if (u.tree) {
+        u.up -= dt;
+        pos.set(
+          u.tree[0] + Math.sin(elapsed * 3.2 + u.phase) * 0.8,
+          5.4,
+          u.tree[1] + Math.cos(elapsed * 3.2 + u.phase) * 0.8
+        );
+        if (u.up <= 0) {
+          u.tree = null;
+          u.cool = 6;
+        }
+        return;
+      }
+
+      if (pos.y > 0.35) {
+        pos.y = Math.max(0, pos.y - dt * 15);
+        return;
+      }
+
+      if (u.stun > 0) {
+        u.stun -= dt;
+        s.rotation.y += dt * 14;
+        pos.y = 0;
+        return;
+      }
+
+      let moveSpeed = 2.4;
+      let nearestTrap = null;
+      let bestTrapDist = 14;
+      for (const t of traps) {
+        if (t.sprung) continue;
+        const d = Math.hypot(t.x - pos.x, t.z - pos.z);
+        if (d < bestTrapDist) {
+          bestTrapDist = d;
+          nearestTrap = t;
+        }
+      }
+
+      let nearestNut = null;
+      let bestNutDist = 19;
+      for (const n of activeNuts) {
+        const d = Math.hypot(n.mesh.position.x - pos.x, n.mesh.position.z - pos.z);
+        if (d < bestNutDist) {
+          bestNutDist = d;
+          nearestNut = n;
+        }
+      }
+
+      const distPlayer = Math.hypot(pos.x - player.x, pos.z - player.z);
+      const scared = !player.driving && distPlayer < 9.5;
+
+      if (nearestTrap) {
+        u.dir = Math.atan2(nearestTrap.x - pos.x, nearestTrap.z - pos.z);
+        moveSpeed = spec.speed * 0.82;
+      } else if (nearestNut) {
+        u.dir = Math.atan2(nearestNut.mesh.position.x - pos.x, nearestNut.mesh.position.z - pos.z);
+        moveSpeed = bestNutDist > 0.85 ? spec.speed * 0.92 : 0;
+      } else if (scared) {
+        u.think -= dt;
+        if (u.think <= 0) {
+          const jitter = u.type === 'zoomer' ? rnd(-1.45, 1.45) : rnd(-1.0, 1.0);
+          u.think = u.type === 'zoomer' ? rnd(0.16, 0.35) : rnd(0.25, 0.55);
+          u.dir = Math.atan2(pos.x - player.x, pos.z - player.z) + jitter;
+        }
+        moveSpeed = spec.speed;
+
+        if (u.cool <= 0 && u.type !== 'boss' && u.type !== 'chonk') {
+          const nearTree = treeCoords.find((tc) => Math.hypot(tc[0] - pos.x, tc[1] - pos.z) < 3.1);
+          if (nearTree) {
+            u.tree = nearTree;
+            u.up = rnd(3.2, 6.0);
+            playTone(1450, 0.1, 'sine', 2100, 0.04);
+            return;
+          }
+        }
+      } else {
+        u.think -= dt;
+        if (u.think <= 0) {
+          u.think = rnd(1.0, 2.8);
+          u.dir = rnd(0, Math.PI * 2);
+        }
+      }
+
+      pos.x += Math.sin(u.dir) * moveSpeed * dt;
+      pos.z += Math.cos(u.dir) * moveSpeed * dt;
+
+      const clampedX = clamp(pos.x, -57, 57);
+      const clampedZ = clamp(pos.z, -110, 114);
+      if (clampedX !== pos.x || clampedZ !== pos.z) {
+        u.dir += Math.PI * 0.72;
+        u.think = 0.5;
+        pos.x = clampedX;
+        pos.z = clampedZ;
+      }
+
+      resolveHouseCollisions(pos, 0.5 * spec.size);
+      s.rotation.y = u.dir;
+      pos.y = moveSpeed > 0.1 ? Math.abs(Math.sin(elapsed * moveSpeed * 1.65 + u.phase)) * 0.25 : 0;
+
+      // Trigger any armed trap the squirrel steps into
+      for (const t of traps) {
+        if (!t.sprung && Math.hypot(t.x - pos.x, t.z - pos.z) < 1.15) {
+          springTrapOnSquirrel(t, s);
+          break;
+        }
+      }
+    }
+
+    function launchProp(obj, dir) {
+      obj.userData.v = {
+        x: dir.x * rnd(5, 12) + rnd(-4, 4),
+        y: rnd(6, 12),
+        z: dir.z * rnd(5, 12) + rnd(-4, 4)
+      };
+      playTone(150, 0.1, 'square', 65, 0.04);
+    }
+
+    function stepThrownProp(obj, dt, floorY) {
+      const v = obj.userData.v;
+      if (!v) return;
+      v.y -= 25 * dt;
+      obj.position.x += v.x * dt;
+      obj.position.y += v.y * dt;
+      obj.position.z += v.z * dt;
+      obj.rotation.x += 8 * dt;
+      obj.rotation.z += 6 * dt;
+      if (obj.position.y < floorY) {
+        obj.position.y = floorY;
+        obj.userData.v = null;
+      }
+    }
+
+    function updateDriving(dt) {
+      const throttle = clamp((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - joy.y, -1, 1);
+      const steerInput = clamp((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x, -1, 1);
+      const turbo = !!(keys.ShiftLeft || keys.ShiftRight);
+      const maxForward = turbo ? 24.5 : 19.5;
+      const bumpLimit = owned.lids ? 11.5 : 8.2;
+
+      const accel = throttle * vanSpeed < 0 ? 29 : 13;
+      vanSpeed += throttle * accel * dt;
+      if (Math.abs(throttle) < 0.08) {
+        vanSpeed *= Math.pow(0.32, dt);
+      }
+      vanSpeed = clamp(vanSpeed, -8.5, maxForward);
+
+      const steerFactor = clamp(vanSpeed / 7.2, -1, 1);
+      van.rotation.y -= steerInput * dt * 1.85 * steerFactor;
+
+      const targetWheel = -steerInput * 0.42;
+      wheelAngle += (targetWheel - wheelAngle) * Math.min(1, dt * 12);
+      for (const pivot of frontWheelPivots) {
+        pivot.rotation.y = wheelAngle;
+      }
+
+      const fwdX = Math.sin(van.rotation.y);
+      const fwdZ = Math.cos(van.rotation.y);
+      const prevZ = van.position.z;
+
+      van.position.x = clamp(van.position.x + fwdX * vanSpeed * dt, -60, 60);
+      van.position.z = clamp(van.position.z + fwdZ * vanSpeed * dt, -110, 113);
+
+      const preColX = van.position.x;
+      const preColZ = van.position.z;
+      resolveHouseCollisions(van.position, 2.6);
+      if (preColX !== van.position.x || preColZ !== van.position.z) {
+        if (Math.abs(vanSpeed) > 6) {
+          shakeTimer = 0.35;
+          playTone(72, 0.25, 'sawtooth', 42, 0.06);
+        }
+        vanSpeed *= 0.48;
+      }
+
+      for (const bz of bumpZList) {
+        if ((prevZ - bz) * (van.position.z - bz) < 0) {
+          const tooFast = Math.abs(vanSpeed) > bumpLimit;
+          shakeTimer = tooFast ? 0.55 : 0.14;
+          playTone(tooFast ? 62 : 125, 0.2, 'sawtooth', tooFast ? 38 : 95, 0.06);
+          if (tooFast) {
+            spillSquirrels();
+            vanSpeed *= 0.62;
+          }
+        }
+      }
+
+      const pushDir = { x: fwdX * (vanSpeed >= 0 ? 1 : -1), z: fwdZ * (vanSpeed >= 0 ? 1 : -1) };
+      if (Math.abs(vanSpeed) > 2) {
+        for (const prop of [...cones, ...fencePieces]) {
+          if (!prop.userData.v && Math.hypot(prop.position.x - van.position.x, prop.position.z - van.position.z) < 3.1) {
+            launchProp(prop, pushDir);
+          }
+        }
+      }
+
+      player.x = van.position.x;
+      player.z = van.position.z;
+
+      const camTargetPos = new THREE.Vector3(
+        van.position.x - fwdX * 12.2,
+        7.1 + Math.abs(vanSpeed) * 0.03,
+        van.position.z - fwdZ * 12.2
+      );
+      camera.position.lerp(camTargetPos, Math.min(1, dt * 8.5));
+      camera.lookAt(van.position.x + fwdX * 6.5, 1.5, van.position.z + fwdZ * 6.5);
+
+      const mph = Math.round(Math.abs(vanSpeed) * 4);
+      if (phase === 'drive' && inDropBay()) {
+        $('#prompt').textContent = 'Press E to DELIVER squirrels at Walmart!';
+      } else {
+        const warn = Math.abs(vanSpeed) > bumpLimit ? ' ⚠️ SLOW FOR BUMPS' : '';
+        $('#prompt').textContent = `${mph} mph${warn} · E exit GMC`;
+      }
+    }
+
+    function updateWalking(dt) {
+      const fx = -Math.sin(player.yaw);
+      const fz = -Math.cos(player.yaw);
+      let forward = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - joy.y;
+      let right = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
+      const len = Math.max(1, Math.hypot(forward, right));
+      forward /= len;
+      right /= len;
+
+      const sprinting = !!(keys.ShiftLeft || keys.ShiftRight || Math.hypot(joy.x, joy.y) > 0.94);
+      const moveSpeed = (sprinting ? 12.2 : 8.2) * (owned.shoes ? 1.35 : 1);
+
+      player.x = clamp(player.x + (fx * forward - fz * right) * moveSpeed * dt, -58, 58);
+      player.z = clamp(player.z + (fz * forward + fx * right) * moveSpeed * dt, -112, 115);
+      resolveHouseCollisions(player, 0.8);
+
+      camera.position.set(player.x, 1.75, player.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(player.pitch, player.yaw, 0);
+
+      const nearbyTrap = findNearbyTrap();
+      const tree = findShakeableTree();
+      $('#crosshair').classList.toggle('hot', !!(nearbyTrap || tree));
+
+      if (nearbyTrap) {
+        $('#prompt').textContent = nearbyTrap.sprung
+          ? 'E — COLLECT TRAPPED SQUIRREL!'
+          : 'E — Pick up trap';
+      } else if (tree) {
+        $('#prompt').textContent = 'E — SHAKE THE TREE!';
+      } else if ((phase === 'load' || phase === 'drive') && nearVan()) {
+        $('#prompt').textContent = 'E — Hop into the GMC SUV';
+      } else if (phase === 'load') {
+        $('#prompt').textContent = `GMC is ${Math.round(distToVan())}m away`;
+      } else if (phase === 'drive') {
+        const rem = looseCount();
+        $('#prompt').textContent = rem > 0 ? `${rem} squirrel${rem > 1 ? 's' : ''} loose · trap or get in GMC` : 'Hop back in the GMC';
+      } else {
+        $('#prompt').textContent = `E sets a trap (${trapSupply} left) · Q tosses fruit bait`;
+      }
+    }
+
+    function updateCompass() {
+      let goalX = van.position.x;
+      let goalZ = van.position.z;
+      let label = `GMC: ${Math.round(distToVan())}m`;
+
+      if (phase === 'drive' && player.driving) {
+        goalX = dropBayX;
+        goalZ = dropBayZ;
+        label = `Walmart: ${Math.round(distToBay())}m`;
+      } else if (phase === 'capture') {
+        const sprungTrap = traps.find((t) => t.sprung);
+        const nextSq = squirrels.find((s) => !s.userData.captured && !s.userData.tree);
+        if (sprungTrap) {
+          goalX = sprungTrap.x;
+          goalZ = sprungTrap.z;
+          label = `Trapped: ${Math.round(Math.hypot(goalX - player.x, goalZ - player.z))}m`;
+        } else if (nextSq) {
+          goalX = nextSq.position.x;
+          goalZ = nextSq.position.z;
+          const d = Math.round(Math.hypot(goalX - player.x, goalZ - player.z));
+          label = `Target: ${d}m`;
+        }
+      }
+
+      const worldAngle = Math.atan2(-(goalX - player.x), -(goalZ - player.z));
+      const heading = player.driving ? -van.rotation.y : player.yaw;
+      const relAngle = worldAngle - heading;
+      $('#compass-arrow').style.transform = `rotate(${-relAngle}rad)`;
+      $('#compass-text').textContent = label;
+    }
+
+    const minimapCanvas = $('#minimap');
+    const minimapCtx = minimapCanvas.getContext('2d');
+
+    function worldToMap(wx, wz, size) {
+      const nx = (wx + 65) / 130;
+      const nz = (wz + 115) / 240;
+      return {
+        x: clamp(nx, 0.04, 0.96) * size,
+        y: clamp(nz, 0.04, 0.96) * size
+      };
+    }
+
+    function updateMinimap() {
+      const size = minimapCanvas.width;
+      minimapCtx.save();
+      minimapCtx.setTransform(1, 0, 0, 1, 0, 0);
+      minimapCtx.clearRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+      minimapCtx.restore();
+
+      minimapCtx.fillStyle = '#6b6252';
+      minimapCtx.fillRect(0, 0, size, size);
+      minimapCtx.strokeStyle = 'rgba(255, 248, 224, 0.25)';
+      minimapCtx.lineWidth = 2;
+      minimapCtx.strokeRect(1, 1, size - 2, size - 2);
+
+      const roadTop = worldToMap(0, -115, size);
+      const roadBot = worldToMap(0, 125, size);
+      const roadW = Math.max(10, (17 / 130) * size);
+      minimapCtx.fillStyle = '#363b40';
+      minimapCtx.fillRect(roadTop.x - roadW / 2, roadTop.y, roadW, roadBot.y - roadTop.y);
+      minimapCtx.strokeStyle = '#e9dfb9';
+      minimapCtx.lineWidth = 1;
+      minimapCtx.setLineDash([4, 4]);
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(roadTop.x, roadTop.y);
+      minimapCtx.lineTo(roadBot.x, roadBot.y);
+      minimapCtx.stroke();
+      minimapCtx.setLineDash([]);
+
+      const wm = worldToMap(0, walmartZ, size);
+      minimapCtx.fillStyle = '#b9b8aa';
+      minimapCtx.fillRect(wm.x - 30, wm.y - 12, 60, 20);
+      const bay = worldToMap(dropBayX, dropBayZ, size);
+      minimapCtx.fillStyle = '#ffd34e';
+      minimapCtx.beginPath();
+      minimapCtx.arc(bay.x, bay.y, 5, 0, Math.PI * 2);
+      minimapCtx.fill();
+
+      for (const [hx0, hz0] of houses) {
+        const hp = worldToMap(hx0, hz0, size);
+        minimapCtx.fillStyle = '#d9c29c';
+        minimapCtx.fillRect(hp.x - 5.5, hp.y - 4.5, 11, 9);
+        minimapCtx.strokeStyle = '#26342b';
+        minimapCtx.lineWidth = 1;
+        minimapCtx.strokeRect(hp.x - 5.5, hp.y - 4.5, 11, 9);
+      }
+
+      const patio = worldToMap(patioCenterX, patioCenterZ, size);
+      minimapCtx.fillStyle = '#b86d52';
+      minimapCtx.fillRect(patio.x - 4.5, patio.y - 6.5, 9, 13);
+
+      for (const t of traps) {
+        const tp = worldToMap(t.x, t.z, size);
+        minimapCtx.fillStyle = t.sprung ? '#78d672' : '#ffe066';
+        minimapCtx.fillRect(tp.x - 2, tp.y - 2, 4, 4);
+      }
+
+      for (const s of squirrels) {
+        if (s.userData.captured) continue;
+        const sp = worldToMap(s.position.x, s.position.z, size);
+        minimapCtx.fillStyle = s.userData.type === 'boss' ? '#e066ff' : '#ff9f38';
+        minimapCtx.beginPath();
+        minimapCtx.arc(sp.x, sp.y, s.userData.type === 'boss' ? 4 : 2.8, 0, Math.PI * 2);
+        minimapCtx.fill();
+      }
+
+      const vp = worldToMap(van.position.x, van.position.z, size);
+      minimapCtx.fillStyle = '#58b8ff';
+      minimapCtx.beginPath();
+      minimapCtx.arc(vp.x, vp.y, 4.2, 0, Math.PI * 2);
+      minimapCtx.fill();
+
+      const pp = worldToMap(player.x, player.z, size);
+      minimapCtx.fillStyle = '#ffffff';
+      minimapCtx.beginPath();
+      minimapCtx.arc(pp.x, pp.y, 3.8, 0, Math.PI * 2);
+      minimapCtx.fill();
+
+      const lookAngle = player.driving ? -van.rotation.y : player.yaw;
+      minimapCtx.strokeStyle = '#78d672';
+      minimapCtx.lineWidth = 2;
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(pp.x, pp.y);
+      minimapCtx.lineTo(pp.x - Math.sin(lookAngle) * 9, pp.y - Math.cos(lookAngle) * 9);
+      minimapCtx.stroke();
+    }
+
+    // =========================================================================
+    // 8. INPUT HANDLERS (KEYBOARD, MOUSE, DRAG LOOK, POINTER LOCK & TOUCH)
+    // =========================================================================
+    function isPlayingActive() {
+      return !paused && phase !== 'complete';
+    }
+
+    document.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.repeat) return;
+      if (e.code === 'KeyE') interact();
+      if (e.code === 'KeyQ') throwPeanut();
+      if (e.code === 'Escape' && phase !== 'complete') {
+        togglePause();
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    window.addEventListener('blur', () => {
+      Object.keys(keys).forEach((k) => delete keys[k]);
+    });
+
+    function requestLock() {
+      if (!document.body.classList.contains('touch') && !player.driving) {
+        try {
+          const prom = renderer.domElement.requestPointerLock?.();
+          if (prom && typeof prom.catch === 'function') prom.catch(() => {});
+        } catch (_) {}
+      }
+    }
+
+    let mouseDragging = false;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+
+    renderer.domElement.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && isPlayingActive() && !player.driving) {
+        mouseDragging = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        ensureAudio();
+        requestLock();
+      }
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      pointerLocked = document.pointerLockElement === renderer.domElement;
+    });
+
+    function applyLook(dx, dy) {
+      if (player.driving || !isPlayingActive()) return;
+      player.yaw -= dx * 0.0028;
+      player.pitch = clamp(player.pitch - dy * 0.0022, -1.2, 1.2);
+    }
+
+    document.addEventListener('mousemove', (e) => {
+      if (pointerLocked) {
+        applyLook(e.movementX, e.movementY);
+      } else if (mouseDragging) {
+        applyLook(e.clientX - lastMouseX, e.clientY - lastMouseY);
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      }
+    });
+
+    document.addEventListener('mouseup', () => {
+      mouseDragging = false;
+    });
+
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      document.body.classList.add('touch');
+    }
+
+    let stickPointerId = null;
+    let lookPointerId = null;
+    let lastLookX = 0;
+    let lastLookY = 0;
+    const stickEl = $('#stick');
+    const knobEl = $('#knob');
+
+    function updateJoystick(e) {
+      const rect = stickEl.getBoundingClientRect();
+      const rawX = (e.clientX - rect.left - rect.width / 2) / 48;
+      const rawY = (e.clientY - rect.top - rect.height / 2) / 48;
+      const mag = Math.max(1, Math.hypot(rawX, rawY));
+      joy.x = rawX / mag;
+      joy.y = rawY / mag;
+      knobEl.style.transform = `translate(${joy.x * 38}px, ${joy.y * 38}px)`;
+    }
+
+    function resetJoystick() {
+      stickPointerId = null;
+      joy.x = 0;
+      joy.y = 0;
+      knobEl.style.transform = '';
+    }
+
+    stickEl.addEventListener('pointerdown', (e) => {
+      stickPointerId = e.pointerId;
+      stickEl.setPointerCapture(stickPointerId);
+      updateJoystick(e);
+    });
+    stickEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId === stickPointerId) updateJoystick(e);
+    });
+    stickEl.addEventListener('pointerup', resetJoystick);
+    stickEl.addEventListener('pointercancel', resetJoystick);
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') {
+        lookPointerId = e.pointerId;
+        lastLookX = e.clientX;
+        lastLookY = e.clientY;
+      }
+    });
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (e.pointerId === lookPointerId) {
+        applyLook((e.clientX - lastLookX) * 2.4, (e.clientY - lastLookY) * 2.4);
+        lastLookX = e.clientX;
+        lastLookY = e.clientY;
+      }
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (e.pointerId === lookPointerId) lookPointerId = null;
+    });
+
+    $('#be').addEventListener('pointerdown', interact);
+    $('#bq').addEventListener('pointerdown', throwPeanut);
+
+    $('#next').addEventListener('click', startNextContract);
+
+    function togglePause() {
+      if (phase === 'complete') return;
+      paused = !paused;
+      if (paused) {
+        openShopModal('⏸ Shift Paused & Gear Shop', 'Spend cash on upgrades or resume your active contract.', false);
+      } else {
+        $('#shop').classList.add('hide');
+        requestLock();
+      }
+    }
+
+    $('#pause-btn').addEventListener('click', togglePause);
+    $('#resume-btn').addEventListener('click', () => {
+      paused = false;
+      $('#shop').classList.add('hide');
+      requestLock();
+    });
+
+    $('#mute-btn').addEventListener('click', () => {
+      muted = !muted;
+      $('#mute-btn').textContent = muted ? '🔇 Muted' : '🔊 Sound';
+      if (!muted) playTone(520, 0.12, 'triangle', 780, 0.05);
+    });
+
+    // =========================================================================
+    // 9. MAIN SIMULATION LOOP & RESIZE
+    // =========================================================================
+    function tick(dt, elapsed) {
+      const active = isPlayingActive();
+
+      if (active) {
+        if (player.driving) {
+          updateDriving(dt);
+        } else {
+          updateWalking(dt);
+        }
+
+        for (const s of squirrels) {
+          if (!s.userData.captured) updateSquirrel(s, dt, elapsed);
+        }
+
+        for (let i = activeNuts.length - 1; i >= 0; i--) {
+          activeNuts[i].life -= dt;
+          if (activeNuts[i].life <= 0) {
+            scene.remove(activeNuts[i].mesh);
+            activeNuts.splice(i, 1);
+          }
+        }
+
+        if (phase === 'drive') {
+          $('#count').textContent = `Walmart: ${Math.round(distToBay())}m · ${vanLoad} in GMC`;
+        }
+        updateCompass();
+        updateMinimap();
+      } else if (!player.driving) {
+        camera.position.set(player.x, 1.75, player.z);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.set(player.pitch, player.yaw, 0);
+      }
+
+      for (const tg of treeGroups) {
+        if (tg.shake > 0) {
+          tg.shake = Math.max(0, tg.shake - dt);
+          tg.group.rotation.z = Math.sin(elapsed * 45) * tg.shake * 0.25;
+        } else {
+          tg.group.rotation.z = 0;
+        }
+      }
+
+      for (const c of cones) stepThrownProp(c, dt, 0.8);
+      for (const f of fencePieces) stepThrownProp(f, dt, 0.1);
+
+      swingTimer = Math.max(0, swingTimer - dt);
+      const swingCurve = Math.sin((swingTimer / 0.3) * Math.PI);
+      netGroup.visible = !player.driving && active;
+      netGroup.position.set(0.55 - swingCurve * 0.52, -0.74 + swingCurve * 0.22, -1.2 - swingCurve * 0.32);
+      netGroup.rotation.set(-0.25 - swingCurve * 1.35, 0, -0.25 + swingCurve * 0.65);
+
+      if (shakeTimer > 0) {
+        shakeTimer = Math.max(0, shakeTimer - dt);
+        camera.position.x += rnd(-0.22, 0.22);
+        camera.position.y += rnd(-0.22, 0.22);
+      }
+
+      dropMarker.position.y = 3.2 + Math.sin(elapsed * 2.4) * 0.35;
+      dropRing.material.opacity = 0.65 + Math.sin(elapsed * 3.5) * 0.25;
+
+      // Bob patio fruit gently
+      for (let i = 0; i < fruitTargets.length; i++) {
+        fruitTargets[i].position.y += Math.sin(elapsed * 2.2 + i) * 0.0008;
+      }
+    }
+
+    spawnContract();
+    resetVanAndFence();
+    updateHud();
+    updateMinimap();
+    showToast('23 squirrels are raiding your patio fruit! Set traps with E!');
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.04);
+      lastTime = now;
+      tick(dt, now / 1000);
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
